@@ -42,8 +42,8 @@ Usage (quick start)
 6. Use the "Help" menu at the top for an in-app usage guide and keyboard
    shortcuts, and "Settings" for preview wheel-mode preferences.
 
-The GUI is Japanese only. There is no language toggle.
-The UI can switch between Japanese and English (toggle button at the right end of the menu bar).
+Use the language button at the right end of the menu bar to switch between
+Japanese and English. The app remembers your choice the next time it opens.
 
 Opening files
 -------------

@@ -13,8 +13,7 @@ to PDF, including Mermaid diagrams and math (MathJax TeX notation).
 
 ## Display language
 
-The GUI is Japanese only. There is no in-app language toggle.
-The UI can switch between Japanese and English (toggle button at the right end of the menu bar).
+Use the language button at the right end of the menu bar to switch between Japanese and English. The app remembers your choice the next time it opens.
 
 ## Development environment
 
