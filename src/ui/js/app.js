@@ -67,6 +67,7 @@
   // or 'scroll' (wheel=native vertical scroll, right-drag=zoom).
   let wheelMode = 'zoom';
   let currentZoom = 1.0;
+  let hasCustomPreviewZoom = false;
   let previewNaturalWidth = 0;
   let previewNaturalHeight = 0;
   let panning = false;
@@ -97,11 +98,8 @@
   // 突き合わせて、それがサムネイル用でなくプレビュー用の応答であることを判定する
   // (プレビューは常にサムネイルよりずっと大きい値になるので実質的に衝突しない)。
   let previewRequestedWidth = 0;
-  // true の間に届く page_rendered は「ズームに応じた高解像度の再取得」であり、
-  // 初回表示(ページ切り替え)のような zoomのリセット・クロップ選択のクリアは
-  // 行わない -- 表示中の見た目(スクロール位置・ズーム倍率)を保ったまま画像だけ
-  // 差し替える。
-  let previewHighResPending = false;
+  // 高解像度の再取得ではスクロール位置を保ったまま画像を差し替える。
+  let previewRenderPending = null;  // 'page' | 'highRes' | null
   let previewRerenderTimer = null;
 
   const hasBridge = () => Boolean(window.chrome?.webview);
@@ -458,16 +456,16 @@
   }
 
   // Requests a render of the current preview page at `width` px. `highRes:
-  // true` marks this as a zoom-driven upgrade of an already-shown page (see
-  // previewHighResPending) rather than a fresh page being opened.
+  // true` marks this as a zoom-driven upgrade of an already-shown page.
   function requestPreviewRender(width, { highRes = false } = {}) {
     if (primaryIndex < 0) return;
     previewRequestedWidth = Math.round(width);
-    previewHighResPending = highRes;
+    previewRenderPending = highRes ? 'highRes' : 'page';
     // A non-highRes request means a different page is about to be shown --
     // always start it back in text-selection mode (see previewMode's
     // declaration for why this isn't persisted across pages).
     if (!highRes) {
+      clearTimeout(previewRerenderTimer);
       previewMode = 'text';
       applyPreviewMode();
     }
@@ -722,6 +720,10 @@
       selectedIndices = new Set();
       primaryIndex = -1;
       anchorIndex = -1;
+      hasCustomPreviewZoom = false;
+      previewNaturalWidth = 0;
+      previewRenderPending = null;
+      clearTimeout(previewRerenderTimer);
       previewEl.replaceChildren();
       const welcome = document.createElement('div');
       welcome.className = 'welcome';
@@ -898,7 +900,7 @@
   // ズームでも青天井にならないよう上限も設ける。
   const PREVIEW_MAX_RENDER_WIDTH = 4000;
   function scheduleHighResPreviewRerender() {
-    if (currentMode !== 'pdf' || !previewNaturalWidth) return;
+    if (currentMode !== 'pdf' || !previewNaturalWidth || previewRenderPending === 'page') return;
     clearTimeout(previewRerenderTimer);
     previewRerenderTimer = setTimeout(() => {
       const dpr = window.devicePixelRatio || 1;
@@ -920,12 +922,17 @@
     applyPreviewZoom();
   }
 
+  function setCustomPreviewZoom(zoom) {
+    hasCustomPreviewZoom = true;
+    currentZoom = Math.max(0.1, Math.min(zoom, 8.0));
+    applyPreviewZoom();
+  }
+
   previewEl.addEventListener('wheel', (event) => {
     if (currentMode !== 'pdf' || !previewNaturalWidth) return;
     if (wheelMode === 'zoom') {
       const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15;
-      currentZoom = Math.max(0.1, Math.min(currentZoom * factor, 8.0));
-      applyPreviewZoom();
+      setCustomPreviewZoom(currentZoom * factor);
       event.preventDefault();
     }
     // "scroll" mode: let the browser's native scroll happen.
@@ -938,8 +945,7 @@
       event.preventDefault();
       if (currentMode === 'pdf' && previewNaturalWidth && previewEl.contains(event.target)) {
         const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15;
-        currentZoom = Math.max(0.1, Math.min(currentZoom * factor, 8.0));
-        applyPreviewZoom();
+        setCustomPreviewZoom(currentZoom * factor);
       }
     }
   }, { passive: false });
@@ -975,8 +981,7 @@
       previewEl.scrollTop = vScrollStart - dy;
     } else if (previewNaturalWidth) {
       const factor = Math.pow(1.005, dy);  // drag down (+y) = zoom in
-      currentZoom = Math.max(0.1, Math.min(zoomDragStart * factor, 8.0));
-      applyPreviewZoom();
+      setCustomPreviewZoom(zoomDragStart * factor);
     }
   });
   window.addEventListener('mouseup', (event) => {
@@ -1673,33 +1678,37 @@
         // 判定する(サムネイル用リクエストの幅は常にずっと小さい値なので
         // 実質衝突しない)。page_indexも合わせて見ることで、ページ切り替え
         // 直後に届く古いページの遅延レスポンスを弾く。
-        if (data.page_index === primaryIndex && data.width === previewRequestedWidth) {
-          const isHighRes = previewHighResPending;
-          previewHighResPending = false;
+        if (previewRenderPending && data.page_index === primaryIndex && data.width === previewRequestedWidth) {
+          const isHighRes = previewRenderPending === 'highRes';
+          previewRenderPending = null;
           let img = previewEl.querySelector('img');
           if (!img) {
             previewEl.replaceChildren();
             img = document.createElement('img');
             previewEl.appendChild(img);
           }
-          // 高解像度への差し替えでは、画面上の表示px(natural幅 * ズーム倍率)
-          // を保ったままnatural側だけ差し替える -- そうしないと画像が急に
-          // 拡大/縮小して見える。
-          const displayedWidthPx = isHighRes && previewNaturalWidth ? previewNaturalWidth * currentZoom : 0;
+          const nextPageWidthPt = data.page_width_pt || 0;
+          let displayedWidthPx = 0;
+          if (isHighRes || hasCustomPreviewZoom) {
+            displayedWidthPx = previewNaturalWidth * currentZoom;
+            // 用紙サイズが変わっても、PDFの1ポイントあたりの表示幅を保つ。
+            if (!isHighRes && pageWidthPt > 0 && nextPageWidthPt > 0) {
+              displayedWidthPx *= nextPageWidthPt / pageWidthPt;
+            }
+          }
           paintImage(img, data);
           previewNaturalWidth = data.width;
           previewNaturalHeight = data.height;
-          pageWidthPt = data.page_width_pt || 0;
+          pageWidthPt = nextPageWidthPt;
           pageHeightPt = data.page_height_pt || 0;
-          if (displayedWidthPx > 0) currentZoom = displayedWidthPx / data.width;
-          if (isHighRes) {
+          if (!isHighRes) clearCropSelection();
+          if (displayedWidthPx > 0) {
+            currentZoom = displayedWidthPx / data.width;
             applyPreviewZoom();
           } else {
-            // Matches PreviewLabel.set_base_pixmap: a freshly displayed page
-            // (even if it's the same page re-rendered after rotate/undo)
-            // clears any crop selection from before.
-            clearCropSelection();
             fitPreviewToWidth();
+          }
+          if (!isHighRes) {
             // A fresh page should always open showing its top, not wherever
             // the previous page happened to be scrolled to.
             previewEl.scrollTop = 0;

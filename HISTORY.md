@@ -1,5 +1,11 @@
 # QuickMarkPDF Changelog
 
+## v5.1.0 — 2026-12-02
+
+### Bug fixes
+
+- Fixed the PDF preview resetting zoom when switching pages. It now keeps the manually chosen scale across pages of different sizes.
+
 ## v5.0.0 — 2026-11-23
 
 ### Features

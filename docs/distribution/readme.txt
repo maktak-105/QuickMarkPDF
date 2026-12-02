@@ -1,5 +1,5 @@
 QuickMarkPDF - Simple PDF page editor
-Distribution package  v5.0.0
+Distribution package  v5.1.0
 
 Free. No ads, no donation requests, no paid features.
 
@@ -156,6 +156,10 @@ with the wheel and zooms with a right-drag instead. Whole-page zooming via
 Ctrl+wheel and browser zoom shortcuts is disabled, keeping zoom operations
 scoped strictly to the PDF preview canvas. The choice is remembered
 between runs.
+
+Once you zoom manually, the preview keeps the same scale when you switch
+pages, including pages of different sizes. After closing all pages, the
+next PDF opens fitted to the preview width.
 
 `QuickMarkPDF_cli.exe` is a lightweight, non-GUI demo binary used to
 exercise the underlying page-editing engine (`--help` / `demo`). It is not

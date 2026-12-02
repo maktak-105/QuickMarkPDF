@@ -8,7 +8,7 @@
 - **Implementation**: C++17 (MinGW-w64) + WebView2 + HTML/CSS/vanilla JS
 - **Distribution**: GitHub Releases ZIP (flat layout)
 - **UI language**: Japanese / English (toggle button at the right end of the menu bar; persisted to `localStorage` and the registry)
-- **Version**: v5.0.0
+- **Version**: v5.1.0
 
 `src/app/` (C++17 + WebView2) is the shipped product. `proto/prototype/` (PySide6)
 is a prototype used only for evaluating behavior during development; it is
@@ -55,8 +55,7 @@ not shipped.
 | 9 | Export images | PNG/JPEG, DPI (72/150/300/custom), JPEG quality, scope (all/selected pages), and an optional crop area. |
 | 10 | Save | If only one file is open, you can choose to overwrite it or save as a new file. **If multiple files are open at once, overwriting is not possible; Save always opens a "Save As" dialog and merges every open file's pages into one new PDF** (original files are left unmodified). Determined by `PdfManager::can_overwrite_source()` (whether every page shares the same `source_path`). |
 | 11 | Thumbnail size | Small (80px) / Medium (120px) / Large (200px). |
-| 12 | Preview interaction | Wheel zooms (default) or scrolls; right-drag pans or zooms (mode set in preferences). |
-| 12 | Preview interaction | Wheel zooms (default) or scrolls; right-drag pans or zooms (mode set in preferences). Whole-page zooming via Ctrl+wheel and browser zoom shortcuts (Ctrl++, Ctrl+-, etc.) are disabled; Ctrl+wheel zooms only within the PDF preview. |
+| 12 | Preview interaction | The wheel zooms and right-drag pans by default. Preferences also offer wheel scrolling with right-drag zoom. Browser zoom shortcuts are disabled, and Ctrl+wheel zooms only within the PDF preview. A manually chosen zoom level carries over when switching pages. |
 | 13 | Crop area selection | Left-drag on the preview to define the crop region used by image export. |
 | 14 | Unsaved-change confirmation | Confirms before an action that would discard unsaved edits. |
 | 15 | Right-click menu | Rotate right/left/180°, split PDF, export image, delete page, close this file. Right-clicking either the thumbnail panel or the preview shows the same items (the preview also adds "Switch to crop-area selection" / "Switch back to text selection"). |
@@ -173,6 +172,8 @@ Page rendering and export are currently synchronous. Parallel rendering of
 a large page count is not implemented.
 
 ### Preview dynamic resolution
+
+The preview fits each page to the available width until the user zooms. After that, page navigation keeps the same ratio of display pixels to PDF points, including when page sizes differ. Closing all pages restores width fitting for the next document.
 
 The preview first shows a fast 900px-wide render (`PREVIEW_RENDER_WIDTH`)
 right after page selection, then re-requests `render_page` once zoom
